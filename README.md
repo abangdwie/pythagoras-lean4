@@ -26,9 +26,8 @@ lean Pythagoras.lean
 
 The build must finish with no errors, and the proof contains no `sorry` and
 introduces no new axioms. `#print axioms pythagoras` at the end of
-`Pythagoras.lean` reports only the three standard axioms Lean always relies
-on: `propext`, `Classical.choice`, and `Quot.sound`. The same holds for
-`pythagoras_sub`.
+`Pythagoras.lean` reports only two standard axioms: `propext` and
+`Quot.sound`. The same holds for `pythagoras_sub`.
 
 ## 1. The Lean 4 proof
 
@@ -37,11 +36,15 @@ def dot (u v : Int × Int) : Int := u.1 * v.1 + u.2 * v.2
 
 def normSq (u : Int × Int) : Int := u.1 ^ 2 + u.2 ^ 2
 
+theorem sq_two (a : Int) : a ^ 2 = a * a := by
+  rw [Int.pow_succ, Int.pow_succ, Int.pow_zero, Int.one_mul]
+
 theorem pythagoras_coords {u v : Int × Int}
     (h : u.1 * v.1 + u.2 * v.2 = 0) :
     (u.1 + v.1) ^ 2 + (u.2 + v.2) ^ 2
       = (u.1 ^ 2 + u.2 ^ 2) + (v.1 ^ 2 + v.2 ^ 2) := by
-  grind
+  simp only [sq_two, Int.add_mul, Int.mul_add, Int.mul_comm v.1 u.1, Int.mul_comm v.2 u.2]
+  omega
 
 theorem pythagoras {u v : Int × Int} (h : dot u v = 0) :
     normSq (u.1 + v.1, u.2 + v.2) = normSq u + normSq v :=
@@ -68,8 +71,8 @@ hypotenuse written as the vector joining the ends of the two legs. A final
 
 The proof is not a one-line alias of a library theorem. There is no library
 theorem to alias here: the statement is built from the definitions of `dot`
-and `normSq` in this file, and the work is the algebraic expansion in
-`pythagoras_coords`.
+and `normSq` in this file, and every step of the algebra is named in the
+code (`sq_two`, `Int.add_mul`, `Int.mul_add`, `Int.mul_comm`, `omega`).
 
 ## 2. Walkthrough: how the proof works, step by step
 
@@ -96,14 +99,20 @@ product is `0`, which is the definition of perpendicular here. The
 conclusion is the claim to prove: the squared length of the sum vector
 `(u.1 + v.1, u.2 + v.2)` equals the sum of the two squared lengths.
 
-**The heart: `pythagoras_coords`.** This is where the algebra happens. Its
-statement is the same identity written out in coordinates, and its proof is
-one word: `grind`. `grind` is a tactic that combines simplification with
-arithmetic reasoning. Given the goal, it expands both squares,
-`(u.1 + v.1) ^ 2` into `u.1 ^ 2 + 2 * u.1 * v.1 + v.1 ^ 2` and likewise for
-the second coordinate, collects terms, and notices that the difference
-between the two sides is exactly `2 * (u.1 * v.1 + u.2 * v.2)`, which is
-`2 * 0` by the hypothesis `h`. In school algebra: the left side expands to
+**The heart: `pythagoras_coords`.** This is where the algebra happens, and
+every step is visible in the code. First, `sq_two` turns each square into a
+product: it is proved by unfolding the power, `a ^ 2 = a ^ 1 * a =
+(a ^ 0 * a) * a = (1 * a) * a = a * a`. The `simp only` line then rewrites
+with that lemma, so `(u.1 + v.1) ^ 2` becomes `(u.1 + v.1) * (u.1 + v.1)`,
+and distributes the products over the sums with `Int.add_mul`
+(`(a + b) * c = a * c + b * c`) and `Int.mul_add` (`a * (b + c) =
+a * b + a * c`). That turns the left side into `u.1 * u.1 + u.1 * v.1 +
+(v.1 * u.1 + v.1 * v.1)` plus the same for the second coordinate. The
+`Int.mul_comm` rewrites line the cross terms up, turning `v.1 * u.1` into
+`u.1 * v.1` (and likewise for coordinate 2). Finally `omega` finishes by
+linear arithmetic from the hypothesis `h`: after the expansion, the
+difference between the two sides is exactly `2 * (u.1 * v.1 + u.2 * v.2)`,
+which is `2 * 0` by `h`. In school algebra: the left side expands to
 `u.1 ^ 2 + u.2 ^ 2 + v.1 ^ 2 + v.2 ^ 2 + 2 * (u.1 * v.1 + u.2 * v.2)`, the
 cross term is twice the dot product, the dot product is zero by assumption,
 and what is left is exactly the right side. The cross terms are the whole
@@ -148,17 +157,17 @@ type.
 **Tactics.** A tactic is a command that works on the current goal. Writing
 a proof in tactic mode (the `by` block) is like playing a game: you start
 with one goal, the statement, and each tactic either closes the goal or
-replaces it with simpler goals. `grind` simplifies and reasons about
-arithmetic, closing goals that follow from the hypotheses by computation
-and linear and nonlinear arithmetic. `decide` proves a goal by evaluating
-both sides, which works when everything is concrete, as in the 3-4-5 check.
-Other tactics you will meet everywhere: `have` adds a new fact you can use
-later, `rw` rewrites the goal using an equality, `exact` closes the goal
-with a term that already has the right type, `simp` simplifies the goal with
-a database of lemmas. Tactics are how humans write proofs in practice; Lean
-also accepts proofs written directly as terms (as in `pythagoras`, whose
-proof is a single term), but tactics are far easier to read and to fix when
-they break.
+replaces it with simpler goals. `rw` rewrites the goal using an equality.
+`simp only [...]` rewrites with exactly the lemmas listed, nothing more.
+`omega` proves goals that follow by linear arithmetic, treating products
+such as `u.1 * v.1` as atoms it can add and compare. `decide` proves a goal
+by evaluating both sides, which works when everything is concrete, as in
+the 3-4-5 check. Other tactics you will meet everywhere: `have` adds a new
+fact you can use later, `exact` closes the goal with a term that already has
+the right type, `simp` simplifies the goal with a database of lemmas.
+Tactics are how humans write proofs in practice; Lean also accepts proofs
+written directly as terms (as in `pythagoras`, whose proof is a single
+term), but tactics are far easier to read and to fix when they break.
 
 **The kernel.** Underneath the tactics sits the kernel, a small program that
 re-checks the finished proof term from scratch. Tactics are allowed to be
@@ -167,10 +176,9 @@ the kernel is deliberately simple and small so it can be trusted. This is
 the source of Lean's guarantee: a theorem accepted by Lean depends only on
 the kernel being correct and on the axioms listed by `#print axioms`. For
 this proof those are only `propext` (two propositions that imply each other
-are equal), `Classical.choice` (you can choose an element from a nonempty
-type), and `Quot.sound` (equal elements of a quotient are interchangeable).
-Those three are standard in all of Lean mathematics; the proof adds nothing
-of its own. `sorry` is the one escape hatch: it tells Lean "trust me", and
+are equal) and `Quot.sound` (equal elements of a quotient are
+interchangeable). Those two are standard in all of Lean mathematics; the
+proof adds nothing of its own. `sorry` is the one escape hatch: it tells Lean "trust me", and
 it makes the kernel accept anything, which is why the task forbids it and
 why this proof has none.
 
